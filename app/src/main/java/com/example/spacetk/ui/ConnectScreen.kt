@@ -6,7 +6,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -17,12 +19,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import com.example.spacetk.yamcs.YamcsInstanceInfo
 
 sealed interface ConnectStatus {
     data object Idle : ConnectStatus
     data object Connecting : ConnectStatus
-    data class Connected(val info: YamcsInstanceInfo) : ConnectStatus
     data class Error(val message: String) : ConnectStatus
 }
 
@@ -43,6 +43,7 @@ fun ConnectScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
+            .verticalScroll(rememberScrollState())
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -98,8 +99,7 @@ fun ConnectScreen(
                 "Error: ${status.message}",
                 color = MaterialTheme.colorScheme.error,
             )
-            // Once connected, MainActivity shows DashboardScreen instead.
-            is ConnectStatus.Connected, ConnectStatus.Idle -> {}
+            is ConnectStatus.Idle -> {}
         }
     }
 }

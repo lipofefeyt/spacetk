@@ -17,15 +17,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -35,77 +28,22 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.example.spacetk.yamcs.DemoCommand
-import com.example.spacetk.yamcs.YamcsCommand
-import com.example.spacetk.yamcs.YamcsConnection
-import com.example.spacetk.yamcs.YamcsInstanceInfo
-import com.example.spacetk.yamcs.YamcsResult
-import com.example.spacetk.yamcs.YamcsWebSocketClient
+import com.example.spacetk.session.DashboardSession
 import com.example.spacetk.yamcs.WsConnectionState
-import kotlin.math.sqrt
-import kotlinx.coroutines.launch
-import okhttp3.OkHttpClient
-
-private const val SPARKLINE_MAX_SAMPLES = 60
 
 // Dataviz skill reference palette: categorical slot 1 / sequential default hue (blue).
 private val AccentLight = Color(0xFF2A78D6)
 private val AccentDark = Color(0xFF3987E5)
 
-private val DIPOLE_PARAMETERS = listOf(
-    "/opensvf/mtq_dipole_x",
-    "/opensvf/mtq_dipole_y",
-    "/opensvf/mtq_dipole_z",
-)
-
 @Composable
 fun DashboardScreen(
-    connection: YamcsConnection,
-    info: YamcsInstanceInfo,
-    httpClient: OkHttpClient,
+    session: DashboardSession,
     onDisconnect: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val wsClient = remember(connection) { YamcsWebSocketClient(connection, httpClient) }
-    DisposableEffect(wsClient) {
-        wsClient.connectAndSubscribe(
-            DIPOLE_PARAMETERS + listOf("/opensvf/omega_norm", "/opensvf/bdot_gain"),
-        )
-        onDispose { wsClient.disconnect() }
-    }
-    val wsState by wsClient.connectionState.collectAsState()
-    val yamcsCommand = remember(connection) { YamcsCommand(connection, httpClient) }
-    val commandLog = remember { mutableStateListOf<CommandLogEntry>() }
-    val coroutineScope = rememberCoroutineScope()
-
-    var dipoleX by remember { mutableStateOf<Double?>(null) }
-    var dipoleY by remember { mutableStateOf<Double?>(null) }
-    var dipoleZ by remember { mutableStateOf<Double?>(null) }
-    var omegaNorm by remember { mutableStateOf<Double?>(null) }
-    var bdotGain by remember { mutableStateOf<Double?>(null) }
-    val magnitudeHistory = remember { mutableStateListOf<Float>() }
-
-    LaunchedEffect(wsClient) {
-        wsClient.updates.collect { batch ->
-            batch.forEach { update ->
-                when (update.name) {
-                    "/opensvf/mtq_dipole_x" -> dipoleX = update.value
-                    "/opensvf/mtq_dipole_y" -> dipoleY = update.value
-                    "/opensvf/mtq_dipole_z" -> dipoleZ = update.value
-                    "/opensvf/omega_norm" -> omegaNorm = update.value
-                    "/opensvf/bdot_gain" -> bdotGain = update.value
-                }
-            }
-            // One sample per message, taken only after all of its axes have been applied.
-            val x = dipoleX
-            val y = dipoleY
-            val z = dipoleZ
-            if (batch.any { it.name in DIPOLE_PARAMETERS } && x != null && y != null && z != null) {
-                magnitudeHistory.add(sqrt(x * x + y * y + z * z).toFloat())
-                if (magnitudeHistory.size > SPARKLINE_MAX_SAMPLES) magnitudeHistory.removeAt(0)
-            }
-        }
-    }
+    val info = session.info
+    val telemetry = session.telemetry
+    val wsState by session.connectionState.collectAsState()
 
     Column(
         modifier = modifier
@@ -130,7 +68,7 @@ fun DashboardScreen(
             TextButton(onClick = onDisconnect) { Text("Disconnect") }
         }
 
-        DipoleMagnitudeTile(history = magnitudeHistory)
+        DipoleMagnitudeTile(history = telemetry.magnitudeHistory)
 
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -138,36 +76,19 @@ fun DashboardScreen(
         ) {
             StatTile(
                 label = "omega_norm (known upstream issue: may read 0)",
-                value = omegaNorm?.let { "%.4f".format(it) } ?: "—",
+                value = telemetry.omegaNorm?.let { "%.4f".format(it) } ?: "—",
                 modifier = Modifier.weight(1f),
             )
             StatTile(
                 label = "bdot_gain",
-                value = bdotGain?.let { "%.0f".format(it) } ?: "—",
+                value = telemetry.bdotGain?.let { "%.0f".format(it) } ?: "—",
                 modifier = Modifier.weight(1f),
             )
         }
 
         CommandScreen(
-            onIssueCommand = { command, argValue ->
-                coroutineScope.launch {
-                    val label = command.name + (argValue?.let { " ($it)" } ?: "")
-                    when (val result = yamcsCommand.issue(command, argValue)) {
-                        is YamcsResult.Success -> commandLog.add(
-                            CommandLogEntry(
-                                label = label,
-                                outcome = "Sent to YAMCS at ${result.value.generationTime}, " +
-                                    "id=${result.value.id}. Spacecraft acceptance not checked.",
-                                isError = false,
-                            ),
-                        )
-                        is YamcsResult.Failure -> commandLog.add(
-                            CommandLogEntry(label = label, outcome = result.message, isError = true),
-                        )
-                    }
-                }
-            },
-            results = commandLog,
+            onIssueCommand = session::issue,
+            results = session.commandLog,
         )
     }
 }

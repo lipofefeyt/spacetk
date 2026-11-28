@@ -17,7 +17,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
@@ -38,9 +38,9 @@ fun CommandScreen(
     results: List<CommandLogEntry>,
     modifier: Modifier = Modifier,
 ) {
-    var gainInput by remember { mutableStateOf("") }
-    var pendingCommand by remember { mutableStateOf<DemoCommand?>(null) }
-    var pendingArgValue by remember { mutableStateOf<Double?>(null) }
+    var gainInput by rememberSaveable { mutableStateOf("") }
+    var pendingCommand by rememberSaveable { mutableStateOf<DemoCommand?>(null) }
+    var pendingArgValue by rememberSaveable { mutableStateOf<Double?>(null) }
 
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Commands", style = MaterialTheme.typography.titleMedium)
